@@ -7,7 +7,7 @@
   border-bottom: 1px solid var(--rule);
 }
 
-@media (max-width: 760px) {
+@media screen and (max-width: 760px) {
   .ds-divided-row {
     display: flex;
     flex-direction: column;
