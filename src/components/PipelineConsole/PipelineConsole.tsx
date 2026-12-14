@@ -123,26 +123,26 @@ export default function PipelineConsole({
   const seen = timed.slice(0, shown);
   const complete = shown === total && total > 0;
   const last = seen[seen.length - 1];
-  const rows = buildRows(seen, L, num);
-  const strips = stageStates(strip, seen, L);
+  const rows = buildRows(seen, L, num, locale);
+  const strips = stageStates(strip, seen, L, locale);
 
   let status = L.ready;
   let statusTone = '';
   if (shown > 0 && !complete) {
     const now = playing ? (clock ?? 0) : last.at;
-    if (paused && playing) status = fill(L.paused, { time: dur(now) });
+    if (paused && playing) status = fill(L.paused, { time: dur(now, locale) });
     else {
-      status = '● ' + fill(L.running, { time: dur(now) });
+      status = '● ' + fill(L.running, { time: dur(now, locale) });
       statusTone = 'is-live';
     }
   }
   if (complete) {
     if (last.event === 'pipeline_cancelled') {
-      status = fill(L.cancelled, { time: dur(last.at) });
+      status = fill(L.cancelled, { time: dur(last.at, locale) });
       statusTone = 'is-fail';
-    } else if (last.status === 'success') status = fill(L.completed, { time: dur(last.at) });
+    } else if (last.status === 'success') status = fill(L.completed, { time: dur(last.at, locale) });
     else {
-      status = fill(L.rejected, { time: dur(last.at) });
+      status = fill(L.rejected, { time: dur(last.at, locale) });
       statusTone = 'is-fail';
     }
   }
@@ -157,8 +157,8 @@ export default function PipelineConsole({
   const name = events.find((e) => e.event === 'pipeline_start' && !e.depth)?.pipeline ?? '';
   const canSeeResult = complete && view === 'log';
   const wall = showSpeed
-    ? fill(L.wall, { time: dur(end / speed), speed: speed + '×' })
-    : fill(L.wallFit, { time: dur(end / rate) });
+    ? fill(L.wall, { time: dur(end / speed, locale), speed: speed + '×' })
+    : fill(L.wallFit, { time: dur(end / rate, locale) });
 
   return (
     <section className={['ds-pc', 'ds-pc-' + width, className].filter(Boolean).join(' ')} aria-label={L.eyebrow}>
@@ -170,6 +170,9 @@ export default function PipelineConsole({
           </div>
           <div className="ds-pc-side">
             <span className={'ds-pc-status ' + statusTone}>{status}</span>
+            <span className="ds-pc-sr" aria-live="polite">
+              {complete || paused ? status : playing ? L.stage.running : ''}
+            </span>
             {view !== 'intro' && (
               <div className="ds-pc-ctrl">
                 {showSpeed && <SpeedPicker speed={speed} onPick={setSpeed} label={L.speed} />}
@@ -253,7 +256,7 @@ export default function PipelineConsole({
             <span>{fill(L.eventCount, { shown: num(shown), total: num(total) })}</span>
           </div>
           <div className="ds-pc-scroll" style={logStyle} tabIndex={0} aria-label={L.scrollable}>
-            <div className="ds-pc-log" aria-live="polite">
+            <div className="ds-pc-log">
               {rows.map((r, i) => {
                 if (r.type === 'divider')
                   return (
