@@ -37,3 +37,17 @@ export type {
   DrawerTitleProps,
   DrawerCloseProps,
 } from './components/Drawer';
+
+export {
+  default as PipelineConsole,
+  pipelineConsoleLabels,
+  STUDIO_LOG_VERSION,
+} from './components/PipelineConsole';
+export type {
+  PipelineConsoleProps,
+  PipelineConsoleIntro,
+  PipelineConsoleResult,
+  PipelineEvent,
+  PipelineEventName,
+  PipelineConsoleLabels,
+} from './components/PipelineConsole';
