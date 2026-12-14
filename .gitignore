@@ -1,3 +1,4 @@
 node_modules
 dist
 *.local
+examples/pipeline-console/dist

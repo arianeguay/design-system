@@ -36,7 +36,8 @@
   "scripts": {
     "dev": "tsup --watch",
     "build": "tsup && node scripts/build-css.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "example": "node scripts/build-example.mjs"
   },
   "peerDependencies": {
     "react": ">=19",
@@ -46,6 +47,9 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "^0.28.2",
+    "react": "^19",
+    "react-dom": "^19",
     "tsup": "^8",
     "typescript": "^5"
   }
