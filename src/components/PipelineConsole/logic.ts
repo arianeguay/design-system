@@ -97,6 +97,7 @@ export const pipelineConsoleLabels = {
   paused: 'Paused at {time}',
   completed: 'Completed in {time}',
   rejected: 'Rejected after {time}',
+  failed: 'Failed after {time}',
   cancelled: 'Cancelled after {time}',
   replay: 'Replay run',
   runPipeline: 'Run pipeline',
@@ -206,9 +207,15 @@ export type Row =
   | { type: 'divider'; depth: number; main: string }
   | { type: 'progress'; depth: number; indent: number; t: string; total: number; done: number; failed: number; live: boolean };
 
+/** True when the run's last top-level loop ended without passing: the iteration limit was hit. */
+export function hitLimit(seen: PipelineEvent[]): boolean {
+  const last = seen.filter((e) => e.event === 'group_complete' && !e.depth).pop();
+  return !!last && last.status !== 'success';
+}
+
 export function buildRows(seen: TimedEvent[], L: PipelineConsoleLabels, num: (n: number) => string, locale = 'en-US'): Row[] {
   let rows: Row[] = [];
-  let hitLimit = false;
+  let limit = false;
   const openCall: Record<string, { at: number; folded: number }> = {};
   const openMap: Record<number, Extract<Row, { type: 'progress' }>> = {};
   for (const e of seen) {
@@ -227,7 +234,7 @@ export function buildRows(seen: TimedEvent[], L: PipelineConsoleLabels, num: (n:
           add(L.kind.run, 'done', L.row.completed, fill(L.row.runTotals, { tokens: num(e.total_tokens ?? 0), calls: e.total_tool_calls ?? 0 }), 0, true);
         else {
           const tokens = num(e.total_tokens ?? 0);
-          if (hitLimit) add(L.kind.run, 'fail', L.row.rejected, fill(L.row.runRejected, { tokens }), 0, true);
+          if (limit) add(L.kind.run, 'fail', L.row.rejected, fill(L.row.runRejected, { tokens }), 0, true);
           else add(L.kind.run, 'fail', L.row.failed, fill(L.row.runFailed, { tokens }), 0, true);
         }
         break;
@@ -279,7 +286,7 @@ export function buildRows(seen: TimedEvent[], L: PipelineConsoleLabels, num: (n:
         break;
       case 'group_complete': {
         const ok = e.status === 'success';
-        if (d === 0) hitLimit = !ok;
+        if (d === 0) limit = !ok;
         add(L.kind.loop, ok ? 'done' : 'fail', e.group, fill(ok ? L.row.passedAfter : L.row.rejectedAfter, { n: e.iterations ?? 0 }));
         break;
       }
