@@ -5,6 +5,7 @@ import {
   buildRows,
   dur,
   fill,
+  hitLimit,
   pipelineConsoleLabels,
   stageStates,
   timeEvents,
@@ -142,7 +143,7 @@ export default function PipelineConsole({
       statusTone = 'is-fail';
     } else if (last.status === 'success') status = fill(L.completed, { time: dur(last.at, locale) });
     else {
-      status = fill(L.rejected, { time: dur(last.at, locale) });
+      status = fill(hitLimit(seen) ? L.rejected : L.failed, { time: dur(last.at, locale) });
       statusTone = 'is-fail';
     }
   }
@@ -173,7 +174,7 @@ export default function PipelineConsole({
             <span className="ds-pc-sr" aria-live="polite">
               {complete || paused ? status : playing ? L.stage.running : ''}
             </span>
-            {view !== 'intro' && (
+            {view !== 'intro' && (showSpeed || showPause || replayable || result) && (
               <div className="ds-pc-ctrl">
                 {showSpeed && <SpeedPicker speed={speed} onPick={setSpeed} label={L.speed} />}
                 {showPause && (
