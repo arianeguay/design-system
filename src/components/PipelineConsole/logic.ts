@@ -146,7 +146,9 @@ export const pipelineConsoleLabels = {
     rejected: 'Rejected',
     cancelled: 'Cancelled',
     runTotals: '{tokens} tokens, {calls} tool calls',
+    failed: 'Failed',
     runRejected: 'iteration limit reached, {tokens} tokens',
+    runFailed: '{tokens} tokens',
     cancelledAt: 'at {stage}',
     tokens: '{n} tokens',
     folded: '{n} nested events folded',
@@ -177,16 +179,19 @@ export type PipelineConsoleLabels = typeof pipelineConsoleLabels;
 export const fill = (tpl: string, vars: Record<string, string | number>) =>
   tpl.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
 
-export function dur(ms: number): string {
-  if (ms < 60000) return (ms / 1000).toFixed(1) + ' s';
+const dec = (n: number, digits: number, locale: string) =>
+  n.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+export function dur(ms: number, locale = 'en-US'): string {
+  if (ms < 60000) return dec(ms / 1000, 1, locale) + ' s';
   const s = Math.round(ms / 1000);
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   return (h ? h + ' h ' : '') + m + ' min';
 }
 
-export function stamp(ms: number): string {
-  if (ms < 60000) return '+' + (ms / 1000).toFixed(2) + ' s';
+export function stamp(ms: number, locale = 'en-US'): string {
+  if (ms < 60000) return '+' + dec(ms / 1000, 2, locale) + ' s';
   const s = Math.floor(ms / 1000);
   const h = Math.floor(s / 3600);
   const mm = String(Math.floor((s % 3600) / 60)).padStart(h ? 2 : 1, '0');
@@ -201,13 +206,14 @@ export type Row =
   | { type: 'divider'; depth: number; main: string }
   | { type: 'progress'; depth: number; indent: number; t: string; total: number; done: number; failed: number; live: boolean };
 
-export function buildRows(seen: TimedEvent[], L: PipelineConsoleLabels, num: (n: number) => string): Row[] {
+export function buildRows(seen: TimedEvent[], L: PipelineConsoleLabels, num: (n: number) => string, locale = 'en-US'): Row[] {
   let rows: Row[] = [];
+  let hitLimit = false;
   const openCall: Record<string, { at: number; folded: number }> = {};
   const openMap: Record<number, Extract<Row, { type: 'progress' }>> = {};
   for (const e of seen) {
     const d = e.depth ?? 0;
-    const t = stamp(e.at);
+    const t = stamp(e.at, locale);
     const add = (kind: string, tone: Tone, main = '', meta = '', indent = d, run = false) =>
       rows.push({ type: 'row', depth: d, indent: Math.min(4, indent), t, kind, tone, run, main, meta });
     if (d > 0) Object.values(openCall).forEach((c) => (c.folded += 1));
@@ -219,7 +225,11 @@ export function buildRows(seen: TimedEvent[], L: PipelineConsoleLabels, num: (n:
         if (d > 0) break;
         if (e.status === 'success')
           add(L.kind.run, 'done', L.row.completed, fill(L.row.runTotals, { tokens: num(e.total_tokens ?? 0), calls: e.total_tool_calls ?? 0 }), 0, true);
-        else add(L.kind.run, 'fail', L.row.rejected, fill(L.row.runRejected, { tokens: num(e.total_tokens ?? 0) }), 0, true);
+        else {
+          const tokens = num(e.total_tokens ?? 0);
+          if (hitLimit) add(L.kind.run, 'fail', L.row.rejected, fill(L.row.runRejected, { tokens }), 0, true);
+          else add(L.kind.run, 'fail', L.row.failed, fill(L.row.runFailed, { tokens }), 0, true);
+        }
         break;
       case 'pipeline_cancelled':
         add(L.kind.run, 'fail', L.row.cancelled, fill(L.row.cancelledAt, { stage: e.cancelled_at_stage ?? '' }), 0, true);
@@ -231,7 +241,7 @@ export function buildRows(seen: TimedEvent[], L: PipelineConsoleLabels, num: (n:
       case 'stage_complete': {
         if (e.status === 'skipped') { add(L.kind.skipped, 'tool', e.stage, e.skipped_reason); break; }
         if (e.status !== 'success') { add(L.kind.rejected, 'fail', e.stage, e.rejection_reason); break; }
-        let meta = dur(e.duration_ms ?? 0);
+        let meta = dur(e.duration_ms ?? 0, locale);
         if (e.tokens) meta += ', ' + fill(L.row.tokens, { n: num(e.tokens.total_tokens) });
         const call = d === 0 && e.stage ? openCall[e.stage] : undefined;
         if (call && call.folded > 0) {
@@ -269,6 +279,7 @@ export function buildRows(seen: TimedEvent[], L: PipelineConsoleLabels, num: (n:
         break;
       case 'group_complete': {
         const ok = e.status === 'success';
+        if (d === 0) hitLimit = !ok;
         add(L.kind.loop, ok ? 'done' : 'fail', e.group, fill(ok ? L.row.passedAfter : L.row.rejectedAfter, { n: e.iterations ?? 0 }));
         break;
       }
@@ -297,7 +308,7 @@ export function buildRows(seen: TimedEvent[], L: PipelineConsoleLabels, num: (n:
         add(L.kind.batch, 'tool', e.provider, fill(L.row.sent, { round: e.round ?? 1, n: num(e.size ?? 0) }), d + 1);
         break;
       case 'batch_complete':
-        add(L.kind.batch, e.failed ? 'tool-fail' : 'tool', e.provider, fill(L.row.back, { round: e.round ?? 1, ok: num(e.succeeded ?? 0), failed: e.failed ?? 0, time: dur(e.duration_ms ?? 0) }), d + 1);
+        add(L.kind.batch, e.failed ? 'tool-fail' : 'tool', e.provider, fill(L.row.back, { round: e.round ?? 1, ok: num(e.succeeded ?? 0), failed: e.failed ?? 0, time: dur(e.duration_ms ?? 0, locale) }), d + 1);
         break;
       default:
         break;
@@ -308,7 +319,7 @@ export function buildRows(seen: TimedEvent[], L: PipelineConsoleLabels, num: (n:
 
 export type StageState = 'idle' | 'running' | 'done' | 'skipped' | 'failed';
 
-export function stageStates(stages: string[], seen: PipelineEvent[], L: PipelineConsoleLabels) {
+export function stageStates(stages: string[], seen: PipelineEvent[], L: PipelineConsoleLabels, locale = 'en-US') {
   const st: Record<string, { state: StageState; status: string }> = {};
   for (const s of stages) st[s] = { state: 'idle', status: L.stage.waiting };
   for (const e of seen) {
@@ -318,7 +329,7 @@ export function stageStates(stages: string[], seen: PipelineEvent[], L: Pipeline
     if (e.event === 'stage_pause' && e.stage) st[e.stage] = { state: 'done', status: L.stage.reviewed };
     if (e.event === 'pipeline_cancelled' && e.cancelled_at_stage) st[e.cancelled_at_stage] = { state: 'failed', status: L.stage.cancelled };
     if (e.event === 'stage_complete' && e.stage) {
-      if (e.status === 'success') st[e.stage] = { state: 'done', status: fill(L.stage.done, { time: dur(e.duration_ms ?? 0) }) };
+      if (e.status === 'success') st[e.stage] = { state: 'done', status: fill(L.stage.done, { time: dur(e.duration_ms ?? 0, locale) }) };
       else if (e.status === 'skipped') st[e.stage] = { state: 'skipped', status: L.stage.skipped };
       else st[e.stage] = { state: 'failed', status: L.stage.rejected };
     }
