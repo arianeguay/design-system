@@ -32,7 +32,7 @@ export interface PipelineConsoleProps {
   events: PipelineEvent[];
   /** Stage strip order. Defaults to the top-level stages in the order they start. */
   stages?: string[];
-  /** Show only the lines logged up to this offset (ms), as if the run were live. */
+  /** Show only the lines logged up to this offset (ms), as if the run were live. Ignored with an intro, which shows nothing before Run. */
   stopAtMs?: number;
   replayable?: boolean;
   showSpeed?: boolean;
@@ -97,7 +97,7 @@ export default function PipelineConsole({
   const strip = useMemo(() => stages ?? topStages(events), [stages, events]);
   const end = timed.length ? timed[timed.length - 1].at : 0;
   const total = timed.length;
-  const staticShown = stopAtMs >= 0 ? timed.filter((e) => e.at <= stopAtMs).length : total;
+  const staticShown = intro ? 0 : stopAtMs >= 0 ? timed.filter((e) => e.at <= stopAtMs).length : total;
 
   const [clock, setClock] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
