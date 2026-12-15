@@ -41,6 +41,7 @@ scripts/
 pnpm build        # tsup + build-css.mjs
 pnpm dev          # tsup --watch
 pnpm typecheck    # tsc --noEmit
+pnpm test         # vitest run
 ```
 
 `tsup.config.ts` émet ESM + CJS depuis `src/index.ts`. Le barrel reçoit automatiquement le banner `"use client"` via `banner: { js: '"use client"' }` — nécessaire parce que `SectionHeader` → `FadeIn` (hooks) transitif.
